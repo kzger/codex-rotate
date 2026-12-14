@@ -1,0 +1,44 @@
+# codex_rotate 套件
+
+## Purpose
+
+- codex-rotate 的全部程式碼：帳號儲存、用量判斷、rollout 監測、Codex 監管執行、CLI
+
+## Ownership
+
+- `paths.py`：路徑與環境變數（`CODEX_HOME`、`CODEX_ROTATE_HOME`、`CODEX_ROTATE_CODEX_BIN`）
+- `auth.py`：解析 auth.json 身分（`Identity.key = chatgpt_user_id:account_id`）、0600 原子寫入
+- `store.py`：`~/.codex-accounts/` 的帳號檔、`state.json`、`rotate.log`；`activate()` 是唯一寫入 live auth.json 的地方
+- `limits.py`：用量計算與 `choose_next()` 選帳號規則（純函式）
+- `sessions.py`：`RolloutWatcher` 只回報啟動後新增的 rollout 行
+- `monitor.py`：事件與畫面輸出 → `Decision`（soft／hard）
+- `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程
+- `cli.py`：argparse 指令；`--` 之後的參數原樣傳給 codex
+
+## Local Contracts
+
+- 切換前必須先把 live auth.json 存回所屬帳號檔（Codex 會輪替 refresh token），再寫入新帳號；不屬於任何已登記帳號的 live auth.json 先備份到 `backup/`
+- 帳號檔以原始 bytes 複製，不重新序列化
+- 依賴的 Codex 0.177.x 格式（升級 Codex 後需重新確認）：
+  - rollout 路徑 `sessions/**/rollout-*.jsonl`，檔名結尾 UUID 等於 `session_meta.payload.id`
+  - `event_msg` 的 `token_count.rate_limits`：`primary`/`secondary` 的 `used_percent`、`resets_at`，以及 `rate_limit_reached_type`、`limit_id`
+  - 回合事件 `task_started`、`task_complete`、`turn_aborted`
+  - subagent 的 `session_meta` 帶 `thread_source: "subagent"` 與 `parent_thread_id`
+  - 上限訊息含 "hit your usage limit"
+  - 指令 `codex resume [OPTIONS] <ID> [PROMPT]`、`codex exec [OPTIONS] resume <ID> [PROMPT]`、`codex login [--device-auth]`
+- `add` 在暫時的 CODEX_HOME 登入，並寫入 `cli_auth_credentials_store = "file"` 確保產生 auth.json
+- 使用者可見訊息為繁體中文；程式碼與註解為英文
+
+## Work Guidance
+
+- 執行期只用標準函式庫
+- 互動模式的 stdout 在 raw mode；Codex 執行中不要寫入終端機，改寫 `rotate.log`
+
+## Verification
+
+- `uv run pytest`（`tests/`）
+- pty 互動模式沒有自動化測試；修改 `runner.py` 互動流程後，用假 codex 在 `script -qec` 下手動驗證
+
+## Child DOX Index
+
+- 無子文件

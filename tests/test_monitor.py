@@ -1,0 +1,108 @@
+import json
+
+from conftest import make_auth
+
+from codex_rotate.monitor import Monitor
+from codex_rotate.sessions import RolloutWatcher
+
+SID = "01a27268-e572-73a0-bc97-fafe76264fd0"
+
+
+class Clock:
+    def __init__(self):
+        self.t = 1000.0
+
+    def __call__(self):
+        return self.t
+
+
+def line(kind, payload, line_type="event_msg"):
+    body = {"type": kind, **payload} if line_type == "event_msg" else payload
+    return json.dumps({"type": line_type, "payload": body}) + "\n"
+
+
+def rate(used, reached=None):
+    return {
+        "rate_limits": {
+            "limit_id": "codex",
+            "primary": {"used_percent": used, "window_minutes": 300, "resets_at": 4102444800},
+            "secondary": {"used_percent": 1, "window_minutes": 10080, "resets_at": 4102444800},
+            "rate_limit_reached_type": reached,
+        }
+    }
+
+
+def setup(paths, store, tmp_path):
+    store.register("acc1", make_auth("alice"))
+    paths.live_auth.write_bytes(make_auth("alice"))
+    old = paths.sessions_dir / f"rollout-old-{SID}.jsonl"
+    old.write_text(line("task_started", {}) + line("token_count", rate(99)))  # history
+    watcher = RolloutWatcher(paths.sessions_dir, scan_interval=0)
+    clock = Clock()
+    mon = Monitor(store, "acc1", store.settings(), str(tmp_path), clock=clock)
+    return old, watcher, clock, mon
+
+
+def test_history_before_launch_is_ignored(paths, store, tmp_path):
+    _, watcher, _, mon = setup(paths, store, tmp_path)
+    mon.feed(watcher.poll())
+    assert mon.soft is None and mon.decision() is None
+
+
+def test_soft_switch_waits_for_turn_end_and_idle_grace(paths, store, tmp_path):
+    old, watcher, clock, mon = setup(paths, store, tmp_path)
+    with open(old, "a") as f:
+        f.write(line("task_started", {}) + line("token_count", rate(96)))
+    mon.feed(watcher.poll())
+    assert mon.soft and mon.busy and mon.decision() is None
+    assert store.usages()["acc1"]["primary"]["used_percent"] == 96
+    with open(old, "a") as f:
+        f.write(line("task_complete", {}))
+    mon.feed(watcher.poll())
+    assert mon.decision() is None
+    clock.t += 3
+    d = mon.decision()
+    assert d and not d.hard
+    assert mon.session_id == SID
+
+
+def test_reached_limit_is_hard_and_immediate(paths, store, tmp_path):
+    old, watcher, _, mon = setup(paths, store, tmp_path)
+    with open(old, "a") as f:
+        f.write(line("task_started", {}) + line("token_count", rate(100, "primary")))
+    mon.feed(watcher.poll())
+    d = mon.decision()
+    assert d and d.hard
+
+
+def test_new_main_session_in_cwd_is_tracked_subagents_map_to_parent(paths, store, tmp_path):
+    _, watcher, _, mon = setup(paths, store, tmp_path)
+    main_id = "11111111-1111-1111-1111-111111111111"
+    sub_id = "22222222-2222-2222-2222-222222222222"
+    (paths.sessions_dir / f"rollout-x-{main_id}.jsonl").write_text(
+        line(None, {"id": main_id, "cwd": str(tmp_path)}, "session_meta")
+    )
+    (paths.sessions_dir / f"rollout-y-{sub_id}.jsonl").write_text(
+        line(
+            None,
+            {"id": sub_id, "cwd": str(tmp_path), "thread_source": "subagent", "parent_thread_id": main_id},
+            "session_meta",
+        )
+        + line("task_started", {})
+    )
+    mon.feed(watcher.poll())
+    assert mon.session_id == main_id
+    assert mon.busy  # subagent work counts as our session being busy
+
+
+def test_output_scan_needs_a_turn_first(paths, store, tmp_path):
+    old, watcher, _, mon = setup(paths, store, tmp_path)
+    msg = b"\x1b[31m\xe2\x96\xa0 You've hit your \x1b[1musage limit.\x1b[0m"
+    mon.feed_output(msg)  # replayed history on resume
+    assert mon.hard is None
+    with open(old, "a") as f:
+        f.write(line("task_started", {}))
+    mon.feed(watcher.poll())
+    mon.feed_output(msg[:20])
+    mon.feed_output(msg[20:])  # split across reads
+    assert mon.hard
