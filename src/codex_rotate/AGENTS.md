@@ -12,8 +12,9 @@
 - `limits.py`：用量計算與 `choose_next()` 選帳號規則（純函式）
 - `sessions.py`：`RolloutWatcher` 只回報啟動後新增的 rollout 行
 - `monitor.py`：事件與畫面輸出 → `Decision`（soft／hard）；軟觸發要等主對話與所有 subagent 的回合都結束（`active_turns` 逐一追蹤）
-- `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程；`interactive_argv()` 是唯一組出 TUI 指令列的地方
-- `cli.py`：argparse 指令；`--` 之後的參數原樣傳給 codex
+- `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程；`launch_argv()` 組第一次啟動的指令列、`interactive_argv()` 組切換後的 `resume <id>`
+- `codexargs.py`：解析 `run` 之後的原版 codex 指令列（`resume`/`fork`/選項/提示詞），非 TUI 子指令標為 passthrough；codex 新增帶值選項或子指令時要更新 `VALUE_OPTIONS`/`OTHER_SUBCOMMANDS`
+- `cli.py`：argparse 指令；`run` 不經 argparse，整段交給 `codexargs.parse`；其他指令 `--` 之後的參數原樣傳給 codex
 
 ## Local Contracts
 
@@ -24,6 +25,8 @@
   - `event_msg` 的 `token_count.rate_limits`：`primary`/`secondary` 的 `used_percent`、`resets_at`，以及 `rate_limit_reached_type`、`limit_id`
   - 回合事件 `task_started`、`task_complete`、`turn_aborted`
   - subagent 的 `session_meta` 帶 `thread_source: "subagent"` 與 `parent_thread_id`；subagent rollout 在自己的 meta 之後會內嵌上層對話的 meta，以檔案第一筆為準
+  - `thread_source: "guardian_review"`（自動審核）同樣帶 `parent_thread_id`，與 subagent 一樣歸到上層對話
+  - `codex resume` 會接著寫入舊 rollout 檔、不會再寫 `session_meta`，session id 由檔名取得
   - 上限訊息含 "hit your usage limit"
   - TUI 預設連共用 app-server daemon，daemon 只在啟動時讀 auth.json；`run` 啟動的 TUI 必須帶 `--no-daemon`（設定 `no_daemon`），否則切換不生效。`codex exec` 不經過 daemon
   - 指令 `codex [--no-daemon]`、`codex resume [--no-daemon] [OPTIONS] <ID> [PROMPT]`、`codex exec [OPTIONS] resume <ID> [PROMPT]`、`codex login [--device-auth]`

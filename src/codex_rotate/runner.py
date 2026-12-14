@@ -19,6 +19,7 @@ import threading
 import time
 import tty
 
+from .codexargs import Launch
 from .limits import choose_next, effective_used
 from .monitor import Decision, Monitor
 from .paths import Paths
@@ -94,6 +95,9 @@ class Rotator:
         else:
             self.say(f"所有帳號都已達門檻，最早 {fmt_time(earliest)} 可用；仍以 {current} 啟動")
 
+    def _no_daemon(self, tokens: list[str]) -> list[str]:
+        return ["--no-daemon"] if self.settings["no_daemon"] and "--no-daemon" not in tokens else []
+
     def interactive_argv(
         self, session_id: str | None = None, last: bool = False, prompt: str | None = None
     ) -> list[str]:
@@ -105,26 +109,37 @@ class Rotator:
         argv = [self.paths.codex_bin]
         if session_id or last:
             argv.append("resume")
-        if self.settings["no_daemon"] and "--no-daemon" not in self.codex_flags:
-            argv.append("--no-daemon")
-        argv += self.codex_flags
+        argv += self._no_daemon(self.codex_flags) + self.codex_flags
         if session_id:
             argv.append(session_id)
         elif last:
             argv.append("--last")
         return argv + ([prompt] if prompt else [])
 
+    def launch_argv(self, launch: Launch) -> list[str]:
+        """The first command line: the user's own `codex ...` tokens plus --no-daemon."""
+        sub = [launch.subcommand] if launch.subcommand else []
+        return [self.paths.codex_bin, *sub, *self._no_daemon(launch.args), *launch.args]
+
     # ---- interactive -------------------------------------------------------------
 
     def run_interactive(
-        self, session_id: str | None = None, last: bool = False, prompt: str | None = None
+        self,
+        session_id: str | None = None,
+        last: bool = False,
+        prompt: str | None = None,
+        launch: Launch | None = None,
     ) -> int:
         stdin_fd = sys.stdin.fileno()
         if not (os.isatty(stdin_fd) and os.isatty(sys.stdout.fileno())):
             self.say("run 需要在終端機中執行；非互動用途請改用 codex-rotate exec")
             return 2
         self.preflight()
-        argv: list[str] | None = self.interactive_argv(session_id, last, prompt)
+        if launch is not None:
+            argv: list[str] | None = self.launch_argv(launch)
+            session_id = launch.session_id
+        else:
+            argv = self.interactive_argv(session_id, last, prompt)
         saved = termios.tcgetattr(stdin_fd)
         old_winch = signal.signal(signal.SIGWINCH, lambda *_: self._sync_winsize())
         code = 0

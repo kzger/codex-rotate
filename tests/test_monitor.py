@@ -173,3 +173,23 @@ def test_subagent_file_embedding_parent_meta_keeps_its_own_identity(paths, store
     meta = mon.files[sub]
     assert meta.id == sub_id and meta.subagent and meta.root == SID
     assert mon.busy
+
+
+def test_guardian_review_thread_on_resumed_session_maps_to_parent(paths, store, tmp_path):
+    # `codex resume` (picker) appends to an old rollout; a guardian_review thread may start first.
+    old, watcher, _, mon = setup(paths, store, tmp_path)
+    gid = "33333333-3333-3333-3333-333333333333"
+    (paths.sessions_dir / f"rollout-g-{gid}.jsonl").write_text(
+        line(
+            None,
+            {"id": gid, "cwd": str(tmp_path), "thread_source": "guardian_review", "parent_thread_id": SID},
+            "session_meta",
+        )
+        + line("task_started", {})
+    )
+    mon.feed(watcher.poll())
+    assert mon.session_id == SID and mon.busy
+    with open(old, "a") as f:
+        f.write(line("task_started", {}))
+    mon.feed(watcher.poll())
+    assert mon.session_id == SID and len(mon.active_turns) == 2

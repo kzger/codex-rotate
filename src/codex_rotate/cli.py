@@ -12,6 +12,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import codexargs
 from .auth import AuthError, read_bytes
 from .limits import effective_used
 from .paths import Paths, default_paths
@@ -131,8 +132,11 @@ def cmd_config(store: AccountStore, args) -> int:
     return 0
 
 
-def cmd_run(store: AccountStore, args, paths: Paths, flags: list[str]) -> int:
-    return Rotator(paths, store, flags).run_interactive(args.resume, args.last, args.prompt)
+def cmd_run(store: AccountStore, paths: Paths, argv: list[str]) -> int:
+    launch = codexargs.parse(argv)
+    if launch.passthrough:
+        os.execvp(paths.codex_bin, [paths.codex_bin, *launch.args])
+    return Rotator(paths, store, launch.flags).run_interactive(launch=launch)
 
 
 def cmd_exec(store: AccountStore, args, paths: Paths, flags: list[str]) -> int:
@@ -159,18 +163,25 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("config", help="查看或修改設定")
     s.add_argument("key", nargs="?")
     s.add_argument("value", nargs="?")
-    s = sub.add_parser("run", help="啟動 Codex 並自動輪換帳號")
-    g = s.add_mutually_exclusive_group()
-    g.add_argument("--prompt", help="第一個提示詞")
-    g.add_argument("--resume", metavar="SESSION_ID", help="接續指定 session")
-    g.add_argument("--last", action="store_true", help="接續最近一次 session")
+    sub.add_parser(
+        "run",
+        help="啟動 Codex 並自動輪換帳號；之後的參數與原版 codex 相同（例：run resume、run -m gpt-5）",
+    )
     s = sub.add_parser("exec", help="以 codex exec 執行，額度用完時換帳號重試")
     s.add_argument("prompt")
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
-    own, flags = _split_codex_flags(sys.argv[1:] if argv is None else argv)
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["run"]:
+        # Everything after `run` is a plain codex command line (see codexargs).
+        try:
+            return cmd_run(AccountStore(default_paths()), default_paths(), argv[1:])
+        except (StoreError, AuthError) as e:
+            print(f"錯誤：{e}", file=sys.stderr)
+            return 1
+    own, flags = _split_codex_flags(argv)
     args = build_parser().parse_args(own)
     paths = default_paths()
     store = AccountStore(paths)
@@ -185,8 +196,6 @@ def main(argv: list[str] | None = None) -> int:
         "config": cmd_config,
     }
     try:
-        if args.command == "run":
-            return cmd_run(store, args, paths, flags)
         if args.command == "exec":
             return cmd_exec(store, args, paths, flags)
         if flags:

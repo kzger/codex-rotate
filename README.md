@@ -34,24 +34,29 @@ codex-rotate list                     # 查看帳號、用量與重置時間
 
 ## 使用
 
-用 `codex-rotate run` 取代 `codex`：
+用 `codex-rotate run` 取代 `codex`，後面接的參數和原版 codex 一模一樣：
 
 | 原本 | 改成 |
 |---|---|
 | `codex` | `codex-rotate run` |
-| `codex resume --last` | `codex-rotate run --last` |
-| `codex resume <id>` | `codex-rotate run --resume <id>` |
-| `codex "修好測試"` | `codex-rotate run --prompt "修好測試"` |
-| `codex --model X ...` | `codex-rotate run -- --model X ...` |
+| `codex resume`（選單） | `codex-rotate run resume` |
+| `codex resume --last` / `codex resume <id>` | `codex-rotate run resume --last` / `codex-rotate run resume <id>` |
+| `codex fork ...` | `codex-rotate run fork ...` |
+| `codex -m X "修好測試"` | `codex-rotate run -m X "修好測試"` |
 | `codex exec "..."` | `codex-rotate exec "..."`（額度用完時換帳號並 `exec resume` 重試） |
 
-`--` 之後的參數會原樣傳給 codex，並在每次切換後的 `codex resume` 中重複使用。
+- 選項（`-m`、`-c`、`-s`、`--search` 等）會在每次切換後的 `codex resume <id>` 中重複使用；`--last`、`--all` 這類只用來挑 session 的選項不會。
+- 從選單接續時，codex-rotate 會從第一個新回合的 rollout 檔認出是哪個 session，切換後直接 `resume <id>` 接回去。
+- 其他子指令（`login`、`exec`、`mcp`、`--help`、`--version` 等）會原樣交給 codex，不做監測。
+- 舊寫法 `run --last`、`run --resume <id>`、`run --prompt "..."`、`run -- <codex 選項>` 仍可使用。
 
 想照舊輸入 `codex`，可加 alias（需要原版時用 `command codex`）：
 
 ```bash
 echo "alias codex='codex-rotate run'" >> ~/.bashrc && source ~/.bashrc
 ```
+
+alias 只對**之後新開**或已執行 `source ~/.bashrc` 的 shell 生效。用 `type codex` 確認：應顯示 `codex is aliased to 'codex-rotate run'`。若顯示的是檔案路徑，該 shell 跑的就是原版 codex，不會自動切換。
 
 ### 切換規則
 
