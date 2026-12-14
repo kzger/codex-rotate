@@ -23,7 +23,7 @@
   - rollout 路徑 `sessions/**/rollout-*.jsonl`，檔名結尾 UUID 等於 `session_meta.payload.id`
   - `event_msg` 的 `token_count.rate_limits`：`primary`/`secondary` 的 `used_percent`、`resets_at`，以及 `rate_limit_reached_type`、`limit_id`
   - 回合事件 `task_started`、`task_complete`、`turn_aborted`
-  - subagent 的 `session_meta` 帶 `thread_source: "subagent"` 與 `parent_thread_id`
+  - subagent 的 `session_meta` 帶 `thread_source: "subagent"` 與 `parent_thread_id`；subagent rollout 在自己的 meta 之後會內嵌上層對話的 meta，以檔案第一筆為準
   - 上限訊息含 "hit your usage limit"
   - TUI 預設連共用 app-server daemon，daemon 只在啟動時讀 auth.json；`run` 啟動的 TUI 必須帶 `--no-daemon`（設定 `no_daemon`），否則切換不生效。`codex exec` 不經過 daemon
   - 指令 `codex [--no-daemon]`、`codex resume [--no-daemon] [OPTIONS] <ID> [PROMPT]`、`codex exec [OPTIONS] resume <ID> [PROMPT]`、`codex login [--device-auth]`

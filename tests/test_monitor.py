@@ -151,3 +151,25 @@ def test_main_finishing_while_subagent_runs_stays_busy(paths, store, tmp_path):
     mon.feed(watcher.poll())
     clock.t += 3
     assert mon.decision()
+
+
+def test_subagent_file_embedding_parent_meta_keeps_its_own_identity(paths, store, tmp_path):
+    # Real Codex 0.177 subagent rollouts: own session_meta first, then the parent's.
+    _, watcher, _, mon = setup(paths, store, tmp_path)
+    other_cwd = str(tmp_path / "elsewhere")
+    sub_id = "55555555-5555-5555-5555-555555555555"
+    sub = paths.sessions_dir / f"rollout-v-{sub_id}.jsonl"
+    sub.write_text(
+        line(
+            None,
+            {"id": sub_id, "cwd": other_cwd, "thread_source": "subagent", "parent_thread_id": SID},
+            "session_meta",
+        )
+        + line(None, {"id": SID, "cwd": other_cwd, "thread_source": "user"}, "session_meta")
+        + line("task_started", {})
+    )
+    mon.session_id = SID
+    mon.feed(watcher.poll())
+    meta = mon.files[sub]
+    assert meta.id == sub_id and meta.subagent and meta.root == SID
+    assert mon.busy

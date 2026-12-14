@@ -74,6 +74,10 @@ class Monitor:
     def feed(self, events: list[Event]) -> None:
         for ev in events:
             if ev.kind == "session_meta":
+                # A subagent rollout also embeds its parent's session_meta after its own;
+                # the first one in a file describes that file's thread.
+                if ev.path in self.files:
+                    continue
                 meta = meta_from_payload(ev.payload)
                 self.files[ev.path] = meta
                 if not meta.subagent and meta.cwd == self.launch_cwd:

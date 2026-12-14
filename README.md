@@ -105,6 +105,14 @@ codex-rotate config auto_continue true
 2. `codex-rotate config threshold 1` 後執行 `codex-rotate run`，送出一個提示；回應結束約 2 秒後應自動切換並接回同一段對話。測完改回 `config threshold 95`。
 3. `codex-rotate list` 會顯示各帳號的用量與重置時間。
 
+## 驗證 subagent（真實 Codex）
+
+```bash
+uv run scripts/verify_subagent.py
+```
+
+在 `--no-daemon` 下實際叫出一個 subagent，檢查未連 daemon、subagent 正常完成、使用目前帳號。會用掉少量額度並在 Codex 歷史留下一筆測試對話。
+
 ## 開發
 
 ```bash

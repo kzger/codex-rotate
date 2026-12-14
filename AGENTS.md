@@ -106,4 +106,5 @@ When the user requests a durable behavior change, record it here or in the relev
 
 - `src/codex_rotate/AGENTS.md`：套件原始碼；模組職責、資料格式契約、Codex 版本相依點
 - `tests/AGENTS.md`：測試與假 codex（fake_codex.py）
+- `scripts/AGENTS.md`：需要真實 Codex 的手動驗證腳本
 - 根目錄自有：`pyproject.toml`、`uv.lock`、`README.md`、`.gitignore`
