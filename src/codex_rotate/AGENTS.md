@@ -12,7 +12,7 @@
 - `limits.py`：用量計算與 `choose_next()` 選帳號規則（純函式）
 - `sessions.py`：`RolloutWatcher` 只回報啟動後新增的 rollout 行
 - `monitor.py`：事件與畫面輸出 → `Decision`（soft／hard）
-- `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程
+- `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程；`interactive_argv()` 是唯一組出 TUI 指令列的地方
 - `cli.py`：argparse 指令；`--` 之後的參數原樣傳給 codex
 
 ## Local Contracts
@@ -25,7 +25,8 @@
   - 回合事件 `task_started`、`task_complete`、`turn_aborted`
   - subagent 的 `session_meta` 帶 `thread_source: "subagent"` 與 `parent_thread_id`
   - 上限訊息含 "hit your usage limit"
-  - 指令 `codex resume [OPTIONS] <ID> [PROMPT]`、`codex exec [OPTIONS] resume <ID> [PROMPT]`、`codex login [--device-auth]`
+  - TUI 預設連共用 app-server daemon，daemon 只在啟動時讀 auth.json；`run` 啟動的 TUI 必須帶 `--no-daemon`（設定 `no_daemon`），否則切換不生效。`codex exec` 不經過 daemon
+  - 指令 `codex [--no-daemon]`、`codex resume [--no-daemon] [OPTIONS] <ID> [PROMPT]`、`codex exec [OPTIONS] resume <ID> [PROMPT]`、`codex login [--device-auth]`
 - `add` 在暫時的 CODEX_HOME 登入，並寫入 `cli_auth_credentials_store = "file"` 確保產生 auth.json
 - 使用者可見訊息為繁體中文；程式碼與註解為英文
 

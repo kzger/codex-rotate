@@ -94,23 +94,37 @@ class Rotator:
         else:
             self.say(f"所有帳號都已達門檻，最早 {fmt_time(earliest)} 可用；仍以 {current} 啟動")
 
-    def _resume_argv(self, session_id: str | None, prompt: str | None) -> list[str]:
+    def interactive_argv(
+        self, session_id: str | None = None, last: bool = False, prompt: str | None = None
+    ) -> list[str]:
+        """Build a TUI command line: `codex [resume] [--no-daemon] <flags> [<id>|--last] [prompt]`.
+
+        The shared app-server daemon caches auth from its own start, so a swapped auth.json
+        only takes effect in a TUI that runs its own server (--no-daemon).
+        """
+        argv = [self.paths.codex_bin]
+        if session_id or last:
+            argv.append("resume")
+        if self.settings["no_daemon"] and "--no-daemon" not in self.codex_flags:
+            argv.append("--no-daemon")
+        argv += self.codex_flags
         if session_id:
-            argv = [self.paths.codex_bin, "resume", *self.codex_flags, session_id]
-        else:
-            argv = [self.paths.codex_bin, *self.codex_flags]
+            argv.append(session_id)
+        elif last:
+            argv.append("--last")
         return argv + ([prompt] if prompt else [])
 
     # ---- interactive -------------------------------------------------------------
 
-    def run_interactive(self, launch: list[str], session_id: str | None) -> int:
-        """launch: args after the codex binary for the first start."""
+    def run_interactive(
+        self, session_id: str | None = None, last: bool = False, prompt: str | None = None
+    ) -> int:
         stdin_fd = sys.stdin.fileno()
         if not (os.isatty(stdin_fd) and os.isatty(sys.stdout.fileno())):
             self.say("run 需要在終端機中執行；非互動用途請改用 codex-rotate exec")
             return 2
         self.preflight()
-        argv = [self.paths.codex_bin, *launch]
+        argv: list[str] | None = self.interactive_argv(session_id, last, prompt)
         saved = termios.tcgetattr(stdin_fd)
         old_winch = signal.signal(signal.SIGWINCH, lambda *_: self._sync_winsize())
         code = 0
@@ -216,7 +230,7 @@ class Rotator:
         prompt = (
             self.settings["continue_prompt"] if decision.hard and self.settings["auto_continue"] else None
         )
-        return code, self._resume_argv(session_id, prompt), session_id
+        return code, self.interactive_argv(session_id, prompt=prompt), session_id
 
     def _wait_for_account(self, earliest: float | None) -> str | None:
         """on_all_exhausted=wait: sleep until an account frees up; Ctrl-C/Ctrl-D cancels."""

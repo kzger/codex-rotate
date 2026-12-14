@@ -23,6 +23,7 @@ DEFAULT_SETTINGS: dict = {
     "continue_prompt": "剛才因用量限制中斷，請繼續完成未完成的工作。",
     "on_all_exhausted": "stay",  # stay | wait
     "output_scan": True,
+    "no_daemon": True,
 }
 SETTING_TYPES = {
     "threshold": float,
@@ -30,6 +31,7 @@ SETTING_TYPES = {
     "continue_prompt": str,
     "on_all_exhausted": str,
     "output_scan": bool,
+    "no_daemon": bool,
 }
 
 

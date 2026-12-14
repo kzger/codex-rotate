@@ -69,6 +69,7 @@ codex-rotate config auto_continue true
 | `continue_prompt` | 「剛才因用量限制中斷，請繼續完成未完成的工作。」 | 接續提示 |
 | `on_all_exhausted` | `stay` | `stay`：留在目前帳號不重啟；`wait`：結束 Codex 並等到最早可用時間 |
 | `output_scan` | `true` | 是否掃描畫面上的 usage limit 訊息 |
+| `no_daemon` | `true` | `run` 啟動 Codex 時加上 `--no-daemon`（見下方說明） |
 
 ## 檔案位置
 
@@ -81,6 +82,15 @@ codex-rotate config auto_continue true
 
 環境變數：`CODEX_HOME`（預設 `~/.codex`）、`CODEX_ROTATE_HOME`（預設 `~/.codex-accounts`）、`CODEX_ROTATE_CODEX_BIN`（預設 PATH 上的 `codex`）。
 
+## 為什麼預設 `--no-daemon`
+
+新版 Codex TUI 預設連到共用的 app-server daemon。daemon 只在啟動時讀一次 `auth.json`，之後一直使用記憶體中的帳號，所以換掉 `auth.json` 再 `codex resume` 仍會用舊帳號。`run` 因此預設加上 `--no-daemon`，讓每次啟動的 Codex 用自己的 server 並重新讀取 `auth.json`。
+
+- 代價：這些 session 不會使用共用 daemon（例如 remote control）。
+- `exec` 模式本來就不經過 daemon，不受影響。
+- 不經過 `codex-rotate` 直接執行的 `codex` 仍連到 daemon；手動 `use` 之後需執行 `codex app-server daemon restart` 才會套用（會中斷連在 daemon 上的 session）。
+- 若要關閉：`codex-rotate config no_daemon false`，但自動切換在 daemon 模式下不會生效。
+
 ## 已知限制
 
 - 用量只在 Codex 回報 `rate_limits` 時更新；未使用中的帳號顯示的是最後一次觀察值。
@@ -91,7 +101,7 @@ codex-rotate config auto_continue true
 
 登記好帳號後，建議先確認以下幾點（依 Codex 0.177.x 開發）：
 
-1. `codex-rotate use acc2` 後開新的 `codex`，`/status` 顯示的是 acc2。這可以確認 Codex（含 app-server daemon）會讀取新的 `auth.json`。
+1. `codex-rotate use acc2` 後執行 `codex-rotate run`，`/status` 顯示的是 acc2。這可以確認 `--no-daemon` 啟動的 Codex 會讀取新的 `auth.json`。
 2. `codex-rotate config threshold 1` 後執行 `codex-rotate run`，送出一個提示；回應結束約 2 秒後應自動切換並接回同一段對話。測完改回 `config threshold 95`。
 3. `codex-rotate list` 會顯示各帳號的用量與重置時間。
 

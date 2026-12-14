@@ -101,7 +101,10 @@ def cmd_add(store: AccountStore, args) -> int:
 
 def cmd_use(store: AccountStore, args) -> int:
     store.activate(args.name)
-    print(f"已切換至 {args.name}（執行中的 Codex 需重新啟動才會套用）")
+    print(
+        f"已切換至 {args.name}。codex-rotate run 啟動的 Codex 會直接套用；"
+        "一般 codex 連的是共用 daemon，需執行 `codex app-server daemon restart` 才會套用"
+    )
     return 0
 
 
@@ -129,14 +132,7 @@ def cmd_config(store: AccountStore, args) -> int:
 
 
 def cmd_run(store: AccountStore, args, paths: Paths, flags: list[str]) -> int:
-    rotator = Rotator(paths, store, flags)
-    if args.resume:
-        launch, sid = ["resume", *flags, args.resume], args.resume
-    elif args.last:
-        launch, sid = ["resume", *flags, "--last"], None
-    else:
-        launch, sid = [*flags, *([args.prompt] if args.prompt else [])], None
-    return rotator.run_interactive(launch, sid)
+    return Rotator(paths, store, flags).run_interactive(args.resume, args.last, args.prompt)
 
 
 def cmd_exec(store: AccountStore, args, paths: Paths, flags: list[str]) -> int:

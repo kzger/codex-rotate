@@ -37,3 +37,25 @@ def test_exec_gives_up_when_every_account_is_exhausted(paths, store, monkeypatch
 
     assert Rotator(paths, store, []).run_exec("do it") != 0
     assert [c["user"] for c in calls(paths)] == ["alice", "bob"]
+
+
+def test_interactive_argv_adds_no_daemon_to_launch_and_resume(paths, store):
+    r = Rotator(paths, store, ["--model", "x"])
+    bin_ = paths.codex_bin
+    assert r.interactive_argv() == [bin_, "--no-daemon", "--model", "x"]
+    assert r.interactive_argv(last=True) == [bin_, "resume", "--no-daemon", "--model", "x", "--last"]
+    assert r.interactive_argv("sid", prompt="go") == [
+        bin_,
+        "resume",
+        "--no-daemon",
+        "--model",
+        "x",
+        "sid",
+        "go",
+    ]
+
+
+def test_interactive_argv_respects_setting_and_explicit_flag(paths, store):
+    assert Rotator(paths, store, ["--no-daemon"]).interactive_argv().count("--no-daemon") == 1
+    store.set_setting("no_daemon", "false")
+    assert "--no-daemon" not in Rotator(paths, store, []).interactive_argv("sid")
