@@ -44,7 +44,8 @@ class Monitor:
         self.require_turn_for_output = require_turn_for_output
         self.clock = clock
         self.files: dict[Path, SessionMeta] = {}
-        self.busy = False
+        # Rollout files (main thread and its subagents) with a turn in progress.
+        self.active_turns: set[Path] = set()
         self.turn_seen = False
         self.idle_since = clock()
         self.soft: str | None = None
@@ -52,6 +53,10 @@ class Monitor:
         self.suppressed = False
         self.last_used: float | None = None
         self._tail = b""
+
+    @property
+    def busy(self) -> bool:
+        return bool(self.active_turns)
 
     def _meta(self, path: Path) -> SessionMeta:
         meta = self.files.get(path)
@@ -77,12 +82,13 @@ class Monitor:
                 self._on_rate_limits(ev.payload.get("rate_limits"))
             elif ev.kind == "task_started":
                 if self._is_ours(ev.path):
-                    self.busy = True
+                    self.active_turns.add(ev.path)
                     self.turn_seen = True
             elif ev.kind in ("task_complete", "turn_aborted"):
-                if self._is_ours(ev.path):
-                    self.busy = False
-                    self.idle_since = self.clock()
+                if self._is_ours(ev.path) and ev.path in self.active_turns:
+                    self.active_turns.discard(ev.path)
+                    if not self.active_turns:
+                        self.idle_since = self.clock()
 
     def _on_rate_limits(self, rl: object) -> None:
         if not isinstance(rl, dict):

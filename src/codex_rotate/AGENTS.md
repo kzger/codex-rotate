@@ -11,7 +11,7 @@
 - `store.py`：`~/.codex-accounts/` 的帳號檔、`state.json`、`rotate.log`；`activate()` 是唯一寫入 live auth.json 的地方
 - `limits.py`：用量計算與 `choose_next()` 選帳號規則（純函式）
 - `sessions.py`：`RolloutWatcher` 只回報啟動後新增的 rollout 行
-- `monitor.py`：事件與畫面輸出 → `Decision`（soft／hard）
+- `monitor.py`：事件與畫面輸出 → `Decision`（soft／hard）；軟觸發要等主對話與所有 subagent 的回合都結束（`active_turns` 逐一追蹤）
 - `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程；`interactive_argv()` 是唯一組出 TUI 指令列的地方
 - `cli.py`：argparse 指令；`--` 之後的參數原樣傳給 codex
 

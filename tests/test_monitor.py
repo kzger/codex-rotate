@@ -106,3 +106,48 @@ def test_output_scan_needs_a_turn_first(paths, store, tmp_path):
     mon.feed_output(msg[:20])
     mon.feed_output(msg[20:])  # split across reads
     assert mon.hard
+
+
+def test_subagent_finishing_first_does_not_make_main_turn_idle(paths, store, tmp_path):
+    old, watcher, clock, mon = setup(paths, store, tmp_path)
+    sub_id = "33333333-3333-3333-3333-333333333333"
+    sub = paths.sessions_dir / f"rollout-z-{sub_id}.jsonl"
+    with open(old, "a") as f:
+        f.write(line("task_started", {}))
+    mon.feed(watcher.poll())  # main turn starts before the subagent finishes
+    sub.write_text(
+        line(None, {"id": sub_id, "thread_source": "subagent", "parent_thread_id": SID}, "session_meta")
+        + line("task_started", {})
+        + line("token_count", rate(96))
+        + line("task_complete", {})
+    )
+    mon.feed(watcher.poll())
+    clock.t += 10
+    assert mon.soft and mon.busy and mon.decision() is None  # main turn still running
+
+    with open(old, "a") as f:
+        f.write(line("task_complete", {}))
+    mon.feed(watcher.poll())
+    assert not mon.busy and mon.decision() is None  # idle grace starts now
+    clock.t += 3
+    assert mon.decision()
+
+
+def test_main_finishing_while_subagent_runs_stays_busy(paths, store, tmp_path):
+    old, watcher, clock, mon = setup(paths, store, tmp_path)
+    sub_id = "44444444-4444-4444-4444-444444444444"
+    sub = paths.sessions_dir / f"rollout-w-{sub_id}.jsonl"
+    sub.write_text(
+        line(None, {"id": sub_id, "thread_source": "subagent", "parent_thread_id": SID}, "session_meta")
+        + line("task_started", {})
+    )
+    with open(old, "a") as f:
+        f.write(line("task_started", {}) + line("token_count", rate(96)) + line("task_complete", {}))
+    mon.feed(watcher.poll())
+    clock.t += 10
+    assert mon.busy and mon.decision() is None
+    with open(sub, "a") as f:
+        f.write(line("task_complete", {}))
+    mon.feed(watcher.poll())
+    clock.t += 3
+    assert mon.decision()
