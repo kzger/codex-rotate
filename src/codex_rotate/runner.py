@@ -22,6 +22,7 @@ import tty
 from .codexargs import Launch
 from .limits import choose_next, effective_used
 from .monitor import Decision, Monitor
+from .owner import ThreadOwner
 from .paths import Paths
 from .sessions import RolloutWatcher
 from .store import AccountStore
@@ -72,9 +73,11 @@ class Rotator:
         self.store.log(message)
 
     def _choose(self, current: str | None, decision: Decision) -> tuple[str | None, float | None]:
-        if decision.hard and current:
+        usages = self.store.usages()
+        if decision.hard and current and effective_used(usages.get(current), time.time()) < 100:
             self.store.mark_exhausted(current)
-        return choose_next(self.store.usages(), current, self.threshold, time.time())
+            usages = self.store.usages()
+        return choose_next(usages, current, self.threshold, time.time())
 
     def preflight(self) -> None:
         """Before launching, move off an account already known to be over the threshold."""
@@ -169,6 +172,7 @@ class Rotator:
         monitor = Monitor(self.store, account, self.settings, self.cwd, session_id)
         stdin_fd, stdout_fd = sys.stdin.fileno(), sys.stdout.fileno()
 
+        started = time.time()
         pid, fd = pty.fork()
         if pid == 0:
             try:
@@ -178,11 +182,14 @@ class Rotator:
             os._exit(127)
         self._child_fd = fd
         self._sync_winsize()
+        if "--no-daemon" in argv:  # otherwise threads run in the shared daemon's process
+            monitor.owner = ThreadOwner(self.paths.codex_home, pid, started)
 
         decision: Decision | None = None
         target: tuple[str | None, float | None] = (None, None)
         stop_at: float | None = None
         killed = False
+        stay_logged = False
         status: int | None = None
         while True:
             try:
@@ -207,8 +214,11 @@ class Rotator:
             if stop_at is None and (d := monitor.decision()):
                 target = self._choose(account, d)
                 if target[0] is None and self.settings["on_all_exhausted"] != "wait":
-                    self.store.log(f"{d.reason}；所有帳號都已達門檻，維持 {account}")
-                    monitor.suppressed = True
+                    message = f"{d.reason}；所有帳號都已達門檻，維持 {account}"
+                    if not stay_logged:
+                        self.store.log(message)
+                        stay_logged = True
+                    monitor.suppress()
                 else:
                     decision = d
                     stop_at = time.monotonic()
@@ -229,6 +239,7 @@ class Rotator:
         os.close(fd)
         self._child_fd = None
         code = os.waitstatus_to_exitcode(status)
+        monitor.feed(watcher.poll(force=True), final=True)
         session_id = monitor.session_id or session_id
         if decision is None:
             return code, None, session_id
@@ -280,14 +291,16 @@ class Rotator:
                 session_id,
                 require_turn_for_output=False,
             )
+            started = time.time()
             proc = subprocess.Popen(argv, stderr=subprocess.PIPE)
+            monitor.owner = ThreadOwner(self.paths.codex_home, proc.pid, started)
             tee = threading.Thread(target=self._tee_stderr, args=(proc, monitor), daemon=True)
             tee.start()
             while proc.poll() is None:
                 monitor.feed(watcher.poll())
                 time.sleep(0.25)
             tee.join()
-            monitor.feed(watcher.poll(force=True))
+            monitor.feed(watcher.poll(force=True), final=True)
             code = proc.returncode
             session_id = monitor.session_id or session_id
 

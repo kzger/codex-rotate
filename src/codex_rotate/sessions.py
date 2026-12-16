@@ -41,6 +41,18 @@ def session_id_from_path(path: Path) -> str | None:
     return m.group(1) if m else None
 
 
+def read_meta(path: Path) -> SessionMeta | None:
+    """The thread's own session_meta: the first line of its rollout."""
+    try:
+        with open(path, "rb") as f:
+            obj = json.loads(f.readline())
+        if obj.get("type") == "session_meta" and isinstance(obj.get("payload"), dict):
+            return meta_from_payload(obj["payload"])
+    except (OSError, ValueError, AttributeError):
+        pass
+    return None
+
+
 @dataclass
 class RolloutWatcher:
     sessions_dir: Path

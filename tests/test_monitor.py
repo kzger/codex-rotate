@@ -3,6 +3,7 @@ import json
 from conftest import make_auth
 
 from codex_rotate.monitor import Monitor
+from codex_rotate.owner import ThreadOwner
 from codex_rotate.sessions import RolloutWatcher
 
 SID = "01a27268-e572-73a0-bc97-fafe76264fd0"
@@ -193,3 +194,87 @@ def test_guardian_review_thread_on_resumed_session_maps_to_parent(paths, store, 
         f.write(line("task_started", {}))
     mon.feed(watcher.poll())
     assert mon.session_id == SID and len(mon.active_turns) == 2
+
+
+OTHER = "66666666-6666-6666-6666-666666666666"
+
+
+def log_db(home, rows):
+    import sqlite3
+
+    with sqlite3.connect(home / "logs_2.sqlite") as c:
+        c.execute("CREATE TABLE IF NOT EXISTS logs (ts INTEGER, thread_id TEXT, process_uuid TEXT)")
+        c.executemany("INSERT INTO logs VALUES (?, ?, ?)", rows)
+    c.close()
+
+
+def other_session(paths, cwd, used=99):
+    path = paths.sessions_dir / f"rollout-o-{OTHER}.jsonl"
+    path.write_text(
+        line(None, {"id": OTHER, "cwd": cwd, "thread_source": "user"}, "session_meta")
+        + line("task_started", {})
+        + line("token_count", rate(used))
+        + line("task_complete", {})
+    )
+    return path
+
+
+def test_other_process_usage_is_not_attributed_to_us(paths, store, tmp_path):
+    # Two terminals in the same directory on different accounts.
+    old, watcher, clock, mon = setup(paths, store, tmp_path)
+    mon.session_id = SID
+    other_session(paths, str(tmp_path))
+    mon.feed(watcher.poll())
+    clock.t += 10
+    assert mon.decision() is None and mon.session_id == SID
+    assert store.usages()["acc1"] is None
+
+
+def test_process_log_decides_ownership_when_session_is_unknown(paths, store, tmp_path):
+    old, watcher, clock, mon = setup(paths, store, tmp_path)
+    mon.owner = ThreadOwner(paths.codex_home, 4000001, 1000)
+    log_db(paths.codex_home, [(1001, OTHER, "pid:4000002:x")])
+    other_session(paths, str(tmp_path))
+    with open(old, "a") as f:
+        f.write(line("task_started", {}) + line("token_count", rate(96)) + line("task_complete", {}))
+    mon.feed(watcher.poll())
+    assert mon.session_id is None and mon.soft is None  # ours is not logged yet: wait
+    log_db(paths.codex_home, [(1001, SID, "pid:4000001:y")])
+    mon.feed(watcher.poll())
+    assert mon.session_id == SID and "96%" in mon.soft
+
+
+def test_new_session_in_our_process_replaces_the_tracked_one(paths, store, tmp_path):
+    _, watcher, _, mon = setup(paths, store, tmp_path)
+    mon.session_id = SID
+    mon.owner = ThreadOwner(paths.codex_home, 4000001, 1000)
+    log_db(paths.codex_home, [(1001, OTHER, "pid:4000001:y")])
+    other_session(paths, "/elsewhere")
+    mon.feed(watcher.poll())
+    assert mon.session_id == OTHER and mon.soft
+
+
+def test_out_of_credits_error_is_hard(paths, store, tmp_path):
+    old, watcher, _, mon = setup(paths, store, tmp_path)
+    error = {"message": "Your workspace is out of credits.", "codex_error_info": "usage_limit_exceeded"}
+    with open(old, "a") as f:
+        f.write(line("task_started", {}) + line("task_complete", {"error": error}))
+    mon.feed(watcher.poll())
+    assert mon.decision().hard
+
+
+def test_suppressed_decision_is_retried_and_cleared_by_reset(paths, store, tmp_path):
+    old, watcher, clock, mon = setup(paths, store, tmp_path)
+    with open(old, "a") as f:
+        f.write(line("task_started", {}) + line("token_count", rate(96)) + line("task_complete", {}))
+    mon.feed(watcher.poll())
+    clock.t += 3
+    assert mon.decision()
+    mon.suppress()
+    assert mon.decision() is None
+    clock.t += 61
+    assert mon.decision()
+    with open(old, "a") as f:
+        f.write(line("token_count", rate(1)))
+    mon.feed(watcher.poll())
+    assert mon.decision() is None

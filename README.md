@@ -63,10 +63,11 @@ alias 只對**之後新開**或已執行 `source ~/.bashrc` 的 shell 生效。�
 | 觸發 | 來源 | 動作 |
 |---|---|---|
 | 軟觸發：5h 或週用量 ≥ 門檻 | rollout jsonl 的 `rate_limits` | 等主對話與所有 subagent 的回合都結束、閒置 2 秒後，切換並 resume |
-| 硬觸發：已達上限 | `rate_limit_reached_type`，或畫面出現 "hit your usage limit" | 立即切換並 resume；`auto_continue` 開啟時自動送出接續提示 |
+| 硬觸發：已達上限 | `rate_limit_reached_type`、`usage_limit_exceeded` 錯誤，或畫面出現 "hit your usage limit" | 立即切換並 resume；`auto_continue` 開啟時自動送出接續提示 |
 
 - 下一個帳號：排除目前帳號，選「目前仍有效的用量」最低者（已過重置時間的視窗視為 0%）
-- 全部達門檻時依 `on_all_exhausted` 處理
+- 全部達門檻時依 `on_all_exhausted` 處理；`stay` 會每 60 秒重新檢查，有帳號可用時就切換
+- 可同時在多個終端機執行：只採計自己啟動的 Codex 的用量（以 Codex 的 `logs_*.sqlite` 記錄的 PID 判斷），其他 session 的用量不會算進來
 - 切換步驟：結束 Codex → 把 `~/.codex/auth.json` 存回原帳號（refresh token 會輪替）→ 換上新帳號的 auth → `codex resume <id>`
 - 切換紀錄寫在 `~/.codex-accounts/rotate.log`
 
