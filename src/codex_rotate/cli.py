@@ -181,6 +181,11 @@ def cmd_sync(store: AccountStore, _args) -> int:
 def cmd_config(store: AccountStore, args) -> int:
     if args.key is None:
         print(json.dumps(store.settings(), indent=2, ensure_ascii=False))
+        print(
+            "\n修改：codex-rotate config <鍵> <值>，例如 codex-rotate config auto_continue true"
+            "\n執行中的 Codex 需退出後重新啟動才會套用",
+            file=sys.stderr,
+        )
     elif args.value is None:
         print(store.settings().get(args.key))
     else:
