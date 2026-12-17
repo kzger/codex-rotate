@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 from . import codexargs
@@ -35,6 +36,15 @@ def _window_cell(w: dict | None, now: float) -> tuple[str, str]:
     if w.get("resets_at") and w["resets_at"] <= now:
         return "0%*", "已重置"
     return f"{w['used_percent']:.0f}%", fmt_time(w.get("resets_at"))
+
+
+def _display_width(text: str) -> int:
+    """Terminal columns used by `text`; CJK characters take two."""
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+def _pad(text: str, width: int) -> str:
+    return text + " " * (width - _display_width(text))
 
 
 def cmd_list(store: AccountStore, _args) -> int:
@@ -66,9 +76,9 @@ def cmd_list(store: AccountStore, _args) -> int:
                 fmt_time(u.get("observed_at")),
             )
         )
-    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+    widths = [max(_display_width(r[i]) for r in rows) for i in range(len(rows[0]))]
     for r in rows:
-        print("  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip())
+        print("  ".join(_pad(c, w) for c, w in zip(r, widths, strict=True)).rstrip())
     if current is None:
         print("\n（目前 ~/.codex/auth.json 不屬於任何已登記帳號）")
     print(f"\n門檻 {state['settings']['threshold']:.0f}%　* = 目前使用中　0%* = 視窗已重置")
