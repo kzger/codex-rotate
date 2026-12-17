@@ -8,11 +8,12 @@
 
 - `paths.py`：路徑與環境變數（`CODEX_HOME`、`CODEX_ROTATE_HOME`、`CODEX_ROTATE_CODEX_BIN`）
 - `auth.py`：解析 auth.json 身分（`Identity.key = chatgpt_user_id:account_id`）、0600 原子寫入
-- `store.py`：`~/.codex-accounts/` 的帳號檔、`state.json`、`rotate.log`；`activate()` 是唯一寫入 live auth.json 的地方
+- `store.py`：`~/.codex-accounts/` 的帳號檔、`state.json`、`rotate.log`；只有 `activate()` 與 `save_refreshed()` 會寫入 live auth.json
 - `limits.py`：用量計算與 `choose_next()` 選帳號規則（純函式）
 - `sessions.py`：`RolloutWatcher` 只回報啟動後新增的 rollout 行
 - `monitor.py`：事件與畫面輸出 → `Decision`（soft／hard）；軟觸發要等主對話與所有 subagent 的回合都結束（`active_turns` 逐一追蹤）
 - `owner.py`：`ThreadOwner` 唯讀查詢 Codex log DB，判斷 thread 是否屬於我們啟動的行程
+- `probe.py`：在暫存 CODEX_HOME 以 `codex app-server`（stdio）送出唯讀的 `account/rateLimits/read`，取得即時用量與 `rateLimitResetCredits`；不得呼叫 `account/rateLimitResetCredit/consume`（會用掉重置次數）。查詢中若 token 被更新，由 `store.save_refreshed()` 存回
 - `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程；`launch_argv()` 組第一次啟動的指令列、`interactive_argv()` 組切換後的 `resume <id>`
 - `codexargs.py`：解析 `run` 之後的原版 codex 指令列（`resume`/`fork`/選項/提示詞），非 TUI 子指令標為 passthrough；codex 新增帶值選項或子指令時要更新 `VALUE_OPTIONS`/`OTHER_SUBCOMMANDS`
 - `cli.py`：argparse 指令；`run` 不經 argparse，整段交給 `codexargs.parse`；其他指令 `--` 之後的參數原樣傳給 codex

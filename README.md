@@ -5,7 +5,7 @@ Codex CLI 的帳號輪換工具：監測 ChatGPT 帳號的 Codex 用量，快用
 > 多帳號輪換以規避用量限制可能違反 OpenAI 使用條款，風險由使用者自行承擔。
 
 - 依 Codex CLI 0.177.x 開發，在 Linux 上實測；需要 pty／termios，不支援 Windows
-- 執行期只用 Python 標準函式庫；帳號資料只存在本機，不呼叫任何外部 API
+- 執行期只用 Python 標準函式庫；帳號資料只存在本機。本工具不直接呼叫外部 API；`resets` 透過官方 `codex app-server` 查詢
 
 ## 安裝
 
@@ -75,6 +75,7 @@ alias 只對**之後新開**或已執行 `source ~/.bashrc` 的 shell 生效。�
 
 ```bash
 codex-rotate use acc2              # 手動切換；之後 codex-rotate run 即套用
+codex-rotate resets                # 查詢各帳號剩餘的用量重置次數與到期日，並更新 list 的用量
 codex-rotate sync                  # 把目前 auth.json 存回對應帳號
 codex-rotate remove acc3
 codex-rotate config                # 顯示所有設定
@@ -131,7 +132,7 @@ uv run scripts/verify_subagent.py
 
 ## 已知限制
 
-- 用量只在 Codex 回報 `rate_limits` 時更新；未使用中的帳號顯示的是最後一次觀察值
+- 用量只在 Codex 回報 `rate_limits` 或執行 `codex-rotate resets` 時更新；未使用中的帳號顯示的是最後一次觀察值
 - 切換時若其他終端機也有 Codex 在跑，它們可能把舊帳號刷新後的 token 寫回 `auth.json`；`codex-rotate` 只會把屬於已登記帳號的內容存回對應檔案
 - 軟觸發切換時，輸入框中尚未送出的文字會遺失
 - subagent 若異常終止而沒有留下回合結束紀錄，軟觸發會一直等待；硬觸發不受影響

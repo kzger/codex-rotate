@@ -11,9 +11,10 @@ import sys
 import tempfile
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import codexargs
+from . import codexargs, probe
 from .auth import AuthError, read_bytes
 from .limits import effective_used
 from .paths import Paths, default_paths
@@ -83,6 +84,52 @@ def cmd_list(store: AccountStore, _args) -> int:
         print("\n（目前 ~/.codex/auth.json 不屬於任何已登記帳號）")
     print(f"\n門檻 {state['settings']['threshold']:.0f}%　* = 目前使用中　0%* = 視窗已重置")
     return 0
+
+
+def _expiry_cell(expires_at: float | None, now: float) -> str:
+    if expires_at is None:
+        return "無期限"
+    days, hours = divmod(int(max(0, expires_at - now)) // 3600, 24)
+    left = f"剩 {days} 天" if days else f"剩 {hours} 小時"
+    return f"{time.strftime('%Y/%m/%d %H:%M', time.localtime(expires_at))}（{left}）"
+
+
+def cmd_resets(store: AccountStore, _args) -> int:
+    store.sync_live()
+    names = list(store.load_state()["accounts"])
+    if not names:
+        print("尚未登記帳號")
+        return 0
+
+    def ask(name: str) -> dict | Exception:
+        try:
+            return probe.query(store, name)
+        except (probe.ProbeError, AuthError) as e:
+            return e
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = dict(zip(names, pool.map(ask, names), strict=True))
+    now = time.time()
+    failed = False
+    for name, result in results.items():
+        if isinstance(result, Exception):
+            failed = True
+            print(f"{name}  查詢失敗：{result}")
+            continue
+        summary = result.get("rateLimitResetCredits")
+        if summary is None:
+            print(f"{name}  Codex 未提供重置次數")
+            continue
+        count, credits = summary["availableCount"], summary.get("credits")
+        print(f"{name}  剩餘重置 {count} 次")
+        credits = [c for c in credits or [] if c.get("status") == "available"]
+        for c in sorted(credits, key=lambda c: c.get("expiresAt") or float("inf")):
+            title = f"  {c['title']}" if c.get("title") else ""
+            print(f"      到期 {_expiry_cell(c.get('expiresAt'), now)}{title}")
+        if count > len(credits):
+            print(f"      另有 {count - len(credits)} 次未提供期限")
+    print("\n已同時更新各帳號用量（codex-rotate list）。此指令只查詢，不會使用重置次數")
+    return 1 if failed else 0
 
 
 def cmd_import(store: AccountStore, args) -> int:
@@ -160,6 +207,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = p.add_subparsers(dest="command")
     sub.add_parser("list", help="列出帳號與用量（預設指令）")
+    sub.add_parser("resets", help="向 Codex 查詢各帳號剩餘的用量重置次數與到期日，並更新用量")
     s = sub.add_parser("import", help="把目前 ~/.codex/auth.json 登記成帳號")
     s.add_argument("name")
     s = sub.add_parser("add", help="在獨立目錄登入新帳號並登記")
@@ -198,6 +246,7 @@ def main(argv: list[str] | None = None) -> int:
     handlers = {
         None: cmd_list,
         "list": cmd_list,
+        "resets": cmd_resets,
         "import": cmd_import,
         "add": cmd_add,
         "use": cmd_use,

@@ -256,6 +256,21 @@ class AccountStore:
             self.log(f"backup unregistered auth.json -> {backup}")
         self.log(f"activate {previous or '?'} -> {name}")
 
+    def save_refreshed(self, name: str, before: bytes, after: bytes) -> None:
+        """Store tokens that Codex refreshed in an isolated copy of `name`'s auth.json.
+
+        Files that no longer hold `before` were updated by someone else and are left alone.
+        """
+        if after == before:
+            return
+        with self.lock():
+            if identity_of(after).key != self.load_state()["accounts"].get(name, {}).get("identity"):
+                return
+            with self._codex_auth_lock():
+                for path in (self.account_file(name), self.paths.live_auth):
+                    if path.exists() and path.read_bytes() == before:
+                        write_private_atomic(path, after)
+
     # ---- usage -----------------------------------------------------------------
 
     def record_usage(self, name: str, rate_limits: dict, now: float | None = None) -> None:
