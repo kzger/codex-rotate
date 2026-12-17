@@ -78,8 +78,9 @@ codex-rotate use acc2              # 手動切換；之後 codex-rotate run 即�
 codex-rotate resets                # 查詢各帳號剩餘的用量重置次數與到期日，並更新 list 的用量
 codex-rotate sync                  # 把目前 auth.json 存回對應帳號
 codex-rotate remove acc3
-codex-rotate config                # 顯示所有設定
-codex-rotate config threshold 90
+codex-rotate config                # 逐項引導設定（Enter 保留原值，Ctrl-C 取消）
+codex-rotate config --list         # 只列出目前設定（JSON）
+codex-rotate config threshold 90   # 直接修改單一項目
 codex-rotate config auto_continue true
 ```
 

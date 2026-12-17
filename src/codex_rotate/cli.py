@@ -14,7 +14,7 @@ import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import codexargs, probe
+from . import codexargs, probe, wizard
 from .auth import AuthError, read_bytes
 from .limits import effective_used
 from .paths import Paths, default_paths
@@ -180,12 +180,9 @@ def cmd_sync(store: AccountStore, _args) -> int:
 
 def cmd_config(store: AccountStore, args) -> int:
     if args.key is None:
+        if not args.list and sys.stdin.isatty() and sys.stdout.isatty():
+            return wizard.run(store)
         print(json.dumps(store.settings(), indent=2, ensure_ascii=False))
-        print(
-            "\n修改：codex-rotate config <鍵> <值>，例如 codex-rotate config auto_continue true"
-            "\n執行中的 Codex 需退出後重新啟動才會套用",
-            file=sys.stderr,
-        )
     elif args.value is None:
         print(store.settings().get(args.key))
     else:
@@ -223,7 +220,8 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("remove", help="移除帳號")
     s.add_argument("name")
     sub.add_parser("sync", help="把目前 auth.json 存回對應帳號（保存最新 token）")
-    s = sub.add_parser("config", help="查看或修改設定")
+    s = sub.add_parser("config", help="逐項引導設定；加上 <鍵> <值> 可直接修改")
+    s.add_argument("--list", action="store_true", help="只列出目前設定（JSON）")
     s.add_argument("key", nargs="?")
     s.add_argument("value", nargs="?")
     sub.add_parser(

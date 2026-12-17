@@ -16,6 +16,7 @@
 - `probe.py`：在暫存 CODEX_HOME 以 `codex app-server`（stdio）送出唯讀的 `account/rateLimits/read`，取得即時用量與 `rateLimitResetCredits`；不得呼叫 `account/rateLimitResetCredit/consume`（會用掉重置次數）。查詢中若 token 被更新，由 `store.save_refreshed()` 存回
 - `runner.py`：`Rotator` 的 pty 互動模式與 exec 模式、切換流程；`launch_argv()` 組第一次啟動的指令列、`interactive_argv()` 組切換後的 `resume <id>`
 - `codexargs.py`：解析 `run` 之後的原版 codex 指令列（`resume`/`fork`/選項/提示詞），非 TUI 子指令標為 passthrough；codex 新增帶值選項或子指令時要更新 `VALUE_OPTIONS`/`OTHER_SUBCOMMANDS`
+- `wizard.py`：`config` 的逐項引導；新增設定時要同步更新 `QUESTIONS`
 - `cli.py`：argparse 指令；`run` 不經 argparse，整段交給 `codexargs.parse`；其他指令 `--` 之後的參數原樣傳給 codex
 
 ## Local Contracts

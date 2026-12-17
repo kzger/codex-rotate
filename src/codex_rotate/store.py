@@ -44,13 +44,16 @@ def parse_setting(key: str, value: str):
         raise StoreError(f"未知的設定：{key}（可用：{', '.join(SETTING_TYPES)}）")
     kind = SETTING_TYPES[key]
     if kind is bool:
-        if value.lower() in ("1", "true", "yes", "on"):
+        if value.lower() in ("1", "true", "y", "yes", "on"):
             return True
-        if value.lower() in ("0", "false", "no", "off"):
+        if value.lower() in ("0", "false", "n", "no", "off"):
             return False
-        raise StoreError(f"{key} 需要 true/false")
+        raise StoreError(f"{key} 需要 true/false 或 y/n")
     if kind is float:
-        v = float(value)
+        try:
+            v = float(value)
+        except ValueError:
+            raise StoreError(f"{key} 需要數字") from None
         if not 0 < v <= 100:
             raise StoreError("threshold 需介於 0 與 100 之間")
         return v
