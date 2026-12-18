@@ -41,6 +41,7 @@ class Launch:
     args: list[str] = field(default_factory=list)  # tokens after the subcommand, as given
     flags: list[str] = field(default_factory=list)  # options reused on every resume after a switch
     session_id: str | None = None  # explicit session UUID given to `resume`
+    has_prompt: bool = False  # `resume ID PROMPT`: the user already says what to do next
     passthrough: bool = False  # not a TUI session: exec codex unchanged
 
 
@@ -88,6 +89,7 @@ def parse(argv: list[str]) -> Launch:
             and UUID_RE.fullmatch(positionals[1] + ".jsonl")
         ):
             launch.session_id = positionals[1]
+            launch.has_prompt = len(positionals) > 2
     launch.args = argv + extra
     return launch
 

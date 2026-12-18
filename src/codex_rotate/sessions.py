@@ -53,6 +53,39 @@ def read_meta(path: Path) -> SessionMeta | None:
     return None
 
 
+def stopped_by_limit(sessions_dir: Path, session_id: str) -> bool:
+    """Did the last turn of this session end because the account ran out of usage?"""
+    # A resumed thread may continue in another file: rollout-<ts>-<session>_<segment>.jsonl
+    paths = [
+        p
+        for p in sessions_dir.rglob(f"rollout-*{session_id}*.jsonl")
+        if (meta := read_meta(p)) is None or meta.id == session_id
+    ]
+    if not paths:
+        return False
+    stopped = False
+    try:
+        with open(max(paths, key=lambda p: p.stat().st_mtime), "rb") as f:
+            for raw in f:
+                if b'"task_' not in raw and b'"turn_aborted"' not in raw:
+                    continue
+                try:
+                    obj = json.loads(raw)
+                except ValueError:
+                    continue
+                payload = obj.get("payload")
+                if obj.get("type") != "event_msg" or not isinstance(payload, dict):
+                    continue
+                if payload.get("type") in ("task_started", "task_complete", "turn_aborted"):
+                    error = payload.get("error")
+                    stopped = (
+                        isinstance(error, dict) and error.get("codex_error_info") == "usage_limit_exceeded"
+                    )
+    except OSError:
+        return False
+    return stopped
+
+
 @dataclass
 class RolloutWatcher:
     sessions_dir: Path

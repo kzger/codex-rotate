@@ -11,7 +11,10 @@ with contextlib.suppress(ImportError):
 
 QUESTIONS = {
     "threshold": ("切換門檻（%）", "5 小時或週用量達到多少時換帳號（等該回合做完才換），1–100"),
-    "auto_continue": ("自動繼續", "額度用完、工作中斷而換帳號後，是否自動送出接續提示"),
+    "auto_continue": (
+        "自動繼續",
+        "工作因額度用完而中斷時，換帳號後或 resume <id> 重開後，是否自動送出接續提示",
+    ),
     "continue_prompt": ("接續提示", "開啟自動繼續時送出的文字"),
     "on_all_exhausted": (
         "帳號全部用完時",

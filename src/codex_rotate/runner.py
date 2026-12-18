@@ -23,7 +23,7 @@ from .limits import choose_next, effective_used
 from .monitor import Decision, Monitor
 from .owner import ThreadOwner
 from .paths import Paths
-from .sessions import RolloutWatcher
+from .sessions import RolloutWatcher, stopped_by_limit
 from .store import AccountStore
 
 STOP_GRACE_SECONDS = 5.0
@@ -123,6 +123,15 @@ class Rotator:
         sub = [launch.subcommand] if launch.subcommand else []
         return [self.paths.codex_bin, *sub, *self._no_daemon(launch.args), *launch.args]
 
+    def _should_continue(self, launch: Launch) -> bool:
+        """`resume <id>` of a session the limit interrupted, now on an account with usage left."""
+        if not self.settings["auto_continue"] or not launch.session_id or launch.has_prompt:
+            return False
+        usages, current = self.store.usages(), self.store.current()
+        if current is None or effective_used(usages.get(current), time.time()) >= self.threshold:
+            return False
+        return stopped_by_limit(self.paths.sessions_dir, launch.session_id)
+
     # ---- interactive -------------------------------------------------------------
 
     def run_interactive(
@@ -139,6 +148,8 @@ class Rotator:
         self.preflight()
         if launch is not None:
             argv: list[str] | None = self.launch_argv(launch)
+            if self._should_continue(launch):
+                argv.append(self.settings["continue_prompt"])
             session_id = launch.session_id
         else:
             argv = self.interactive_argv(session_id, last, prompt)

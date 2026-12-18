@@ -89,7 +89,7 @@ codex-rotate config auto_continue true
 | 鍵 | 預設 | 說明 |
 |---|---|---|
 | `threshold` | `95` | 軟觸發的用量 % |
-| `auto_continue` | `false` | 硬觸發切換後是否自動送出 `continue_prompt` |
+| `auto_continue` | `false` | 因額度用完而中斷後，是否自動送出 `continue_prompt`：執行中切換帳號後，或以 `resume <id>` 重開上一回合因額度中斷的 session 時（需有可用帳號；從選單或 `--last` 接續時不會送） |
 | `continue_prompt` | 「剛才因用量限制中斷，請繼續完成未完成的工作。」 | 接續提示 |
 | `on_all_exhausted` | `stay` | `stay`：留在目前帳號不重啟；`wait`：結束 Codex 並等到最早可用時間 |
 | `no_daemon` | `true` | `run` 啟動 Codex 時加上 `--no-daemon`（見下方說明） |
