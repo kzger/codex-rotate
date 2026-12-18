@@ -1,8 +1,7 @@
-"""Turns rollout events and terminal output into "switch account now" decisions."""
+"""Turns rollout events into "switch account now" decisions."""
 
 from __future__ import annotations
 
-import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -13,8 +12,6 @@ from .owner import ThreadOwner
 from .sessions import Event, SessionMeta, meta_from_payload, read_meta, session_id_from_path
 from .store import AccountStore
 
-ANSI_RE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-Z\\-_]")
-LIMIT_TEXT_RE = re.compile(rb"hit your usage limit", re.IGNORECASE)
 # A soft switch waits until the session has been idle this long after a turn ends.
 IDLE_GRACE_SECONDS = 2.0
 # How long to wait for Codex to log which process owns a thread before guessing from session ids.
@@ -37,17 +34,14 @@ class Monitor:
         settings: dict,
         launch_cwd: str,
         session_id: str | None = None,
-        require_turn_for_output: bool = True,
         clock: Callable[[], float] = time.time,
         owner: ThreadOwner | None = None,
     ):
         self.store = store
         self.account = account
         self.threshold = float(settings["threshold"])
-        self.output_scan = bool(settings["output_scan"])
         self.launch_cwd = launch_cwd
         self.session_id = session_id
-        self.require_turn_for_output = require_turn_for_output
         self.clock = clock
         self.owner = owner
         # Events of threads whose owner is not known yet: path -> (first seen, events).
@@ -55,13 +49,11 @@ class Monitor:
         self.files: dict[Path, SessionMeta] = {}
         # Rollout files (main thread and its subagents) with a turn in progress.
         self.active_turns: set[Path] = set()
-        self.turn_seen = False
         self.idle_since = clock()
         self.soft: str | None = None
         self.hard: str | None = None
         self.suppressed_until = 0.0
         self.last_used: float | None = None
-        self._tail = b""
 
     @property
     def busy(self) -> bool:
@@ -128,7 +120,6 @@ class Monitor:
             self._on_rate_limits(ev.payload.get("rate_limits"))
         elif ev.kind == "task_started":
             self.active_turns.add(ev.path)
-            self.turn_seen = True
         elif ev.kind in ("task_complete", "turn_aborted"):
             error = ev.payload.get("error")
             if isinstance(error, dict) and error.get("codex_error_info") == "usage_limit_exceeded":
@@ -163,15 +154,6 @@ class Monitor:
             self.soft = f"用量 {used:.0f}% ≥ 門檻 {self.threshold:.0f}%"
         elif rl.get("primary") or rl.get("secondary"):
             self.soft = self.hard = None  # our own window has reset
-
-    def feed_output(self, data: bytes) -> None:
-        if not self.output_scan:
-            return
-        text = ANSI_RE.sub(b"", self._tail + data)
-        # History replayed on resume can contain the message; only trust it after a new turn.
-        if LIMIT_TEXT_RE.search(text) and (self.turn_seen or not self.require_turn_for_output):
-            self._set_hard("畫面出現 usage limit 訊息")
-        self._tail = text[-256:]
 
     def decision(self) -> Decision | None:
         if self.clock() < self.suppressed_until:

@@ -96,19 +96,6 @@ def test_new_main_session_in_cwd_is_tracked_subagents_map_to_parent(paths, store
     assert mon.busy  # subagent work counts as our session being busy
 
 
-def test_output_scan_needs_a_turn_first(paths, store, tmp_path):
-    old, watcher, _, mon = setup(paths, store, tmp_path)
-    msg = b"\x1b[31m\xe2\x96\xa0 You've hit your \x1b[1musage limit.\x1b[0m"
-    mon.feed_output(msg)  # replayed history on resume
-    assert mon.hard is None
-    with open(old, "a") as f:
-        f.write(line("task_started", {}))
-    mon.feed(watcher.poll())
-    mon.feed_output(msg[:20])
-    mon.feed_output(msg[20:])  # split across reads
-    assert mon.hard
-
-
 def test_subagent_finishing_first_does_not_make_main_turn_idle(paths, store, tmp_path):
     old, watcher, clock, mon = setup(paths, store, tmp_path)
     sub_id = "33333333-3333-3333-3333-333333333333"

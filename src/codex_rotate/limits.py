@@ -12,6 +12,8 @@ from __future__ import annotations
 WINDOWS = ("primary", "secondary")
 # Fallback block time when a limit was hit but no reset time is known.
 UNKNOWN_RESET_SECONDS = 3600
+# A window below this did not cause the limit, so its reset time says nothing about the block.
+NEARLY_FULL_PERCENT = 90.0
 
 
 def _window(d: object) -> dict | None:
@@ -32,8 +34,15 @@ def max_used(rate_limits: dict) -> float:
 
 
 def _block_until(usage: dict, now: float) -> float:
-    """Reset time of the most-used window still in effect, or a fallback guess."""
-    live = [w for k in WINDOWS if (w := usage.get(k)) and w.get("resets_at") and w["resets_at"] > now]
+    """Reset time of the fullest window still in effect, or a fallback guess."""
+    live = [
+        w
+        for k in WINDOWS
+        if (w := usage.get(k))
+        and w["used_percent"] >= NEARLY_FULL_PERCENT
+        and w.get("resets_at")
+        and w["resets_at"] > now
+    ]
     if live:
         return max(live, key=lambda w: w["used_percent"])["resets_at"]
     return now + UNKNOWN_RESET_SECONDS

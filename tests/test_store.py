@@ -51,3 +51,10 @@ def test_settings_validation(store):
     assert store.settings()["threshold"] == 90.0
     with pytest.raises(StoreError):
         store.set_setting("on_all_exhausted", "panic")
+
+
+def test_settings_removed_in_newer_versions_are_dropped(store):
+    state = store.load_state()
+    state["settings"].update(output_scan=True, threshold=80.0)
+    store.save_state(state)
+    assert "output_scan" not in store.settings() and store.settings()["threshold"] == 80.0

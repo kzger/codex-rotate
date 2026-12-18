@@ -63,7 +63,7 @@ alias 只對**之後新開**或已執行 `source ~/.bashrc` 的 shell 生效。�
 | 觸發 | 來源 | 動作 |
 |---|---|---|
 | 軟觸發：5h 或週用量 ≥ 門檻 | rollout jsonl 的 `rate_limits` | 等主對話與所有 subagent 的回合都結束、閒置 2 秒後，切換並 resume |
-| 硬觸發：已達上限 | `rate_limit_reached_type`、`usage_limit_exceeded` 錯誤，或畫面出現 "hit your usage limit" | 立即切換並 resume；`auto_continue` 開啟時自動送出接續提示 |
+| 硬觸發：已達上限 | `rate_limit_reached_type`、或回合以 `usage_limit_exceeded` 錯誤結束 | 立即切換並 resume；`auto_continue` 開啟時自動送出接續提示 |
 
 - 下一個帳號：排除目前帳號，選「目前仍有效的用量」最低者（已過重置時間的視窗視為 0%）
 - 全部達門檻時依 `on_all_exhausted` 處理；`stay` 會每 60 秒重新檢查，有帳號可用時就切換
@@ -92,7 +92,6 @@ codex-rotate config auto_continue true
 | `auto_continue` | `false` | 硬觸發切換後是否自動送出 `continue_prompt` |
 | `continue_prompt` | 「剛才因用量限制中斷，請繼續完成未完成的工作。」 | 接續提示 |
 | `on_all_exhausted` | `stay` | `stay`：留在目前帳號不重啟；`wait`：結束 Codex 並等到最早可用時間 |
-| `output_scan` | `true` | 是否掃描畫面上的 usage limit 訊息 |
 | `no_daemon` | `true` | `run` 啟動 Codex 時加上 `--no-daemon`（見下方說明） |
 
 ## 檔案位置

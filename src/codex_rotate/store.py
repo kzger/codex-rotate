@@ -22,7 +22,6 @@ DEFAULT_SETTINGS: dict = {
     "auto_continue": False,
     "continue_prompt": "剛才因用量限制中斷，請繼續完成未完成的工作。",
     "on_all_exhausted": "stay",  # stay | wait
-    "output_scan": True,
     "no_daemon": True,
 }
 SETTING_TYPES = {
@@ -30,7 +29,6 @@ SETTING_TYPES = {
     "auto_continue": bool,
     "continue_prompt": str,
     "on_all_exhausted": str,
-    "output_scan": bool,
     "no_daemon": bool,
 }
 
@@ -106,7 +104,9 @@ class AccountStore:
         if not self.state_path.exists():
             return {"version": 1, "active": None, "settings": dict(DEFAULT_SETTINGS), "accounts": {}}
         state = json.loads(self.state_path.read_text())
-        state["settings"] = {**DEFAULT_SETTINGS, **state.get("settings", {})}
+        state["settings"] = {
+            k: state.get("settings", {}).get(k, default) for k, default in DEFAULT_SETTINGS.items()
+        }
         state.setdefault("accounts", {})
         state.setdefault("active", None)
         return state

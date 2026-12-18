@@ -43,7 +43,7 @@ def test_wizard_covers_every_setting():
 
 
 def test_wizard_saves_changes_and_retries_bad_input(store, monkeypatch, capsys):
-    answers(monkeypatch, "abc", "200", "90", "y", "", "2", "", "")
+    answers(monkeypatch, "abc", "200", "90", "y", "", "2", "")
     assert wizard.run(store) == 0
     expected = {"threshold": 90.0, "auto_continue": True, "on_all_exhausted": "wait"}
     assert store.settings() == {**DEFAULT_SETTINGS, **expected}

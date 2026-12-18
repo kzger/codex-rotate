@@ -15,7 +15,6 @@ import signal
 import subprocess
 import sys
 import termios
-import threading
 import time
 import tty
 
@@ -204,7 +203,6 @@ class Rotator:
                 if not data:
                     break
                 _write_all(stdout_fd, data)
-                monitor.feed_output(data)
             if stdin_fd in ready:
                 data = os.read(stdin_fd, 4096)
                 if data and stop_at is None:
@@ -289,17 +287,13 @@ class Rotator:
                 self.settings,
                 self.cwd,
                 session_id,
-                require_turn_for_output=False,
             )
             started = time.time()
-            proc = subprocess.Popen(argv, stderr=subprocess.PIPE)
+            proc = subprocess.Popen(argv)
             monitor.owner = ThreadOwner(self.paths.codex_home, proc.pid, started)
-            tee = threading.Thread(target=self._tee_stderr, args=(proc, monitor), daemon=True)
-            tee.start()
             while proc.poll() is None:
                 monitor.feed(watcher.poll())
                 time.sleep(0.25)
-            tee.join()
             monitor.feed(watcher.poll(force=True), final=True)
             code = proc.returncode
             session_id = monitor.session_id or session_id
@@ -329,12 +323,3 @@ class Rotator:
             break
         self.store.sync_live()
         return code
-
-    @staticmethod
-    def _tee_stderr(proc: subprocess.Popen, monitor: Monitor) -> None:
-        assert proc.stderr is not None
-        out = sys.stderr.buffer
-        while chunk := proc.stderr.read1(4096):
-            out.write(chunk)
-            out.flush()
-            monitor.feed_output(chunk)

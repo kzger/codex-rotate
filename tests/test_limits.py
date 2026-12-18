@@ -45,3 +45,9 @@ def test_usage_from_rate_limits_marks_reached_with_reset_of_fullest_window():
     u = limits.usage_from_rate_limits(rl, NOW)
     assert u["reached_until"] == NOW + 300
     assert limits.max_used(rl) == 100
+
+
+def test_block_time_ignores_windows_that_are_not_full():
+    # 5h window already reset, weekly at 65%: must not block the account until the weekly reset.
+    u = usage(100, 65, p_reset=NOW - 10, s_reset=NOW + 500_000)
+    assert limits.mark_exhausted(u, NOW)["reached_until"] == NOW + 3600

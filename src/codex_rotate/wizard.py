@@ -17,7 +17,6 @@ QUESTIONS = {
         "帳號全部用完時",
         "1 = 留在目前帳號，有帳號恢復就切換（stay）  2 = 關閉 Codex 並等到有帳號恢復（wait）",
     ),
-    "output_scan": ("偵測畫面訊息", "是否從畫面文字判斷額度用完（建議開啟）"),
     "no_daemon": ("獨立執行 Codex", "加上 --no-daemon；關閉後自動切換不會生效（建議開啟）"),
 }
 CHOICES = {"on_all_exhausted": {"1": "stay", "2": "wait"}}
